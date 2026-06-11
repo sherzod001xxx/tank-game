@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Game - 3D Multiplayer</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: 'Arial', sans-serif;
+        }
+        
+        #game {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .ui {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            color: #00ff00;
+            font-size: 18px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border: 2px solid #00ff00;
+            border-radius: 5px;
+            z-index: 100;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .ui h1 {
+            margin: 0 0 15px 0;
+            font-size: 28px;
+            text-shadow: 0 0 10px #00ff00;
+        }
+        
+        .ui p {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+        
+        .stats {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            color: #ffff00;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border: 2px solid #ffff00;
+            border-radius: 5px;
+            z-index: 100;
+            font-family: 'Courier New', monospace;
+            text-align: right;
+        }
+        
+        .stats p {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+        
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            color: #00ccff;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border: 2px solid #00ccff;
+            border-radius: 5px;
+            z-index: 100;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        
+        .controls p {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="game"></div>
+    
+    <div class="ui">
+        <h1>🎮 TANK GAME</h1>
+        <p>Level: <span id="level">1</span></p>
+        <p>Health: <span id="health">100</span></p>
+        <p>Score: <span id="score">0</span></p>
+        <p>Enemies: <span id="enemies">0</span></p>
+    </div>
+    
+    <div class="stats">
+        <p id="mode">SINGLE PLAYER</p>
+        <p id="kills">Kills: 0</p>
+        <p id="time">Time: 0s</p>
+    </div>
+    
+    <div class="controls">
+        <p><strong>⬆️ Arrow Keys / WASD:</strong> Move</p>
+        <p><strong>➡️ Q/E or ◀️▶️:</strong> Rotate</p>
+        <p><strong>🎯 SPACE:</strong> Shoot</p>
+    </div>
+
+    <script>
+        // ==================== GAME CONFIG ====================
+        const config = {
+            type: Phaser.AUTO,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 0 },
+                    debug: false,
+                },
+            },
+            scene: [MenuScene, GameScene, MultiplayerScene],
+            render: {
+                pixelArt: false,
+                antialias: true,
+            },
+        };
+
+        const game = new Phaser.Game(config);
+
+        window.addEventListener('resize', () => {
+            game.scale.resize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==================== MENU SCENE ====================
+        class MenuScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MenuScene' });
+            }
+
+            create() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                // Background with gradient effect
+                this.add.rectangle(width / 2, height / 2, width, height, 0x0a0a0a);
+                
+                for (let i = 0; i < 20; i++) {
+                    this.add.rectangle(
+                        Phaser.Math.Between(0, width),
+                        Phaser.Math.Between(0, height),
+                        Phaser.Math.Between(50, 150),
+                        Phaser.Math.Between(50, 150),
+                        0x1a3a1a,
+                        0.3
+                    );
+                }
+
+                // Title
+                this.add.text(width / 2, height / 3, '🎮 TANK BATTLE', {
+                    font: 'bold 80px Arial',
+                    fill: '#00ff00',
+                    align: 'center',
+                    stroke: '#000000',
+                    strokeThickness: 4,
+                }).setOrigin(0.5).setDepth(10);
+
+                // Subtitle
+                this.add.text(width / 2, height / 3 + 80, 'Destroy Your Enemies!', {
+                    font: 'italic 30px Arial',
+                    fill: '#ffff00',
+                    align: 'center',
+                }).setOrigin(0.5).setDepth(10);
+
+                // Single Player Button
+                this.createButton(width / 2, height / 2 - 60, 'SINGLE PLAYER', 0x0066ff, () => {
+                    this.scene.start('GameScene');
+                });
+
+                // Multiplayer Button
+                this.createButton(width / 2, height / 2 + 60, 'MULTIPLAYER (2 Players)', 0xff6600, () => {
+                    this.scene.start('MultiplayerScene');
+                });
+            }
+
+            createButton(x, y, text, color, callback) {
+                const button = this.add.rectangle(x, y, 350, 70, color);
+                button.setInteractive({ useHandCursor: true });
+                
+                this.add.text(x, y, text, {
+                    font: 'bold 28px Arial',
+                    fill: '#ffffff',
+                    align: 'center',
+                }).setOrigin(0.5).setDepth(11);
+
+                button.on('pointerover', () => {
+                    button.setFillStyle(Phaser.Display.Color.HexStringToColor(color).brighten(30).color);
+                    button.setScale(1.1);
+                });
+
+                button.on('pointerout', () => {
+                    button.setFillStyle(color);
+                    button.setScale(1);
+                });
+
+                button.on('pointerdown', callback);
+            }
+        }
+
+        // ==================== TANK CLASS ====================
+        class Tank {
+            constructor(scene, x, y, color, id = 'player') {
+                this.scene = scene;
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.id = id;
+                this.angle = 0;
+                this.speed = 200;
+                this.health = 100;
+                this.maxHealth = 100;
+                this.fireRate = 300;
+                this.lastFireTime = 0;
+                this.armor = 0;
+                this.speedBoost = 1;
+
+                // Create tank body (rectangle)
+                this.body = this.scene.add.rectangle(x, y, 40, 60, color);
+                this.scene.physics.add.existing(this.body);
+                this.body.body.setCollideWorldBounds(true);
+                this.body.body.setBounce(0.2);
+
+                // Create tank barrel (line)
+                this.barrel = this.scene.add.line(x, y, 0, 0, 30, 0, color);
+                this.barrel.setDepth(1);
+            }
+
+            rotate(amount) {
+                this.angle += amount;
+                this.body.rotation = Phaser.Math.DegToRad(this.angle);
+                this.updateBarrel();
+            }
+
+            moveForward(velocity) {
+                const speed = this.speed * this.speedBoost;
+                const radians = Phaser.Math.DegToRad(this.angle);
+                this.body.body.setVelocity(
+                    Math.cos(radians) * speed * velocity / 5,
+                    Math.sin(radians) * speed * velocity / 5
+                );
+                this.x = this.body.x;
+                this.y = this.body.y;
+            }
+
+            moveBackward(velocity) {
+                const speed = this.speed * this.speedBoost;
+                const radians = Phaser.Math.DegToRad(this.angle);
+                this.body.body.setVelocity(
+                    Math.cos(radians) * speed * velocity / 5 * -0.6,
+                    Math.sin(radians) * speed * velocity / 5 * -0.6
+                );
+                this.x = this.body.x;
+                this.y = this.body.y;
+            }
+
+            updateBarrel() {
+                const radians = Phaser.Math.DegToRad(this.angle);
+                const barrelLength = 30;
+                const endX = this.body.x + Math.cos(radians) * barrelLength;
+                const endY = this.body.y + Math.sin(radians) * barrelLength;
+                this.barrel.setPosition(this.body.x, this.body.y);
+                this.barrel.x2 = endX - this.body.x;
+                this.barrel.y2 = endY - this.body.y;
+            }
+
+            shoot() {
+                const now = Date.now();
+                if (now - this.lastFireTime > this.fireRate) {
+                    this.lastFireTime = now;
+                    const radians = Phaser.Math.DegToRad(this.angle);
+                    const projectileX = this.body.x + Math.cos(radians) * 40;
+                    const projectileY = this.body.y + Math.sin(radians) * 40;
+                    
+                    new Projectile(
+                        this.scene,
+                        projectileX,
+                        projectileY,
+                        this.angle,
+                        0xffff00,
+                        this.id
+                    );
+                }
+            }
+
+            takeDamage(amount) {
+                const actualDamage = amount * (1 - this.armor / 100);
+                this.health = Math.max(0, this.health - actualDamage);
+            }
+
+            heal(amount) {
+                this.health = Math.min(this.maxHealth, this.health + amount);
+            }
+
+            addShield(amount) {
+                this.armor = Math.min(50, this.armor + amount);
+            }
+
+            addSpeedBoost() {
+                this.speedBoost = 1.5;
+                this.scene.time.delayedCall(5000, () => {
+                    this.speedBoost = 1;
+                });
+            }
+
+            destroy() {
+                this.body.destroy();
+                this.barrel.destroy();
+            }
+
+            update() {
+                this.x = this.body.x;
+                this.y = this.body.y;
+                this.updateBarrel();
+            }
+        }
+
+        // ==================== ENEMY CLASS ====================
+        class Enemy {
+            constructor(scene, x, y, targetTank) {
+                this.scene = scene;
+                this.x = x;
+                this.y = y;
+                this.targetTank = targetTank;
+                this.angle = 0;
+                this.health = 50;
+                this.fireRate = 1500;
+                this.lastFireTime = 0;
+                this.moveTimer = 0;
+                this.targetAngle = 0;
+
+                this.body = this.scene.add.rectangle(x, y, 35, 55, 0xff0000);
+                this.scene.physics.add.existing(this.body);
+                this.body.body.setCollideWorldBounds(true);
+                this.body.body.setBounce(0.2);
+
+                this.barrel = this.scene.add.line(x, y, 0, 0, 25, 0, 0xff0000);
+                this.barrel.setDepth(1);
+            }
+
+            update() {
+                this.x = this.body.x;
+                this.y = this.body.y;
+
+                // Move towards player
+                const distance = Phaser.Math.Distance.Between(
+                    this.body.x, this.body.y,
+                    this.targetTank.body.x, this.targetTank.body.y
+                );
+
+                if (distance > 100) {
+                    const angle = Phaser.Math.Angle.Between(
+                        this.body.x, this.body.y,
+                        this.targetTank.body.x, this.targetTank.body.y
+                    );
+                    const degrees = Phaser.Math.RadToDeg(angle);
+                    this.targetAngle = degrees;
+
+                    // Smooth rotation
+                    const angleDiff = this.targetAngle - this.angle;
+                    if (Math.abs(angleDiff) > 180) {
+                        this.angle += angleDiff > 0 ? -360 : 360;
+                    }
+                    this.angle += (this.targetAngle - this.angle) * 0.1;
+
+                    const speed = 150;
+                    const radians = Phaser.Math.DegToRad(this.angle);
+                    this.body.body.setVelocity(
+                        Math.cos(radians) * speed,
+                        Math.sin(radians) * speed
+                    );
+                } else {
+                    this.body.body.setVelocity(0, 0);
+                }
+
+                this.body.rotation = Phaser.Math.DegToRad(this.angle);
+                this.updateBarrel();
+
+                // Shoot at player
+                if (distance < 400) {
+                    this.shootAtPlayer();
+                }
+            }
+
+            updateBarrel() {
+                const radians = Phaser.Math.DegToRad(this.angle);
+                const barrelLength = 25;
+                const endX = this.body.x + Math.cos(radians) * barrelLength;
+                const endY = this.body.y + Math.sin(radians) * barrelLength;
+                this.barrel.setPosition(this.body.x, this.body.y);
+                this.barrel.x2 = endX - this.body.x;
+                this.barrel.y2 = endY - this.body.y;
+            }
+
+            shootAtPlayer() {
+                const now = Date.now();
+                if (now - this.lastFireTime > this.fireRate) {
+                    this.lastFireTime = now;
+                    const radians = Phaser.Math.DegToRad(this.angle);
+                    const projectileX = this.body.x + Math.cos(radians) * 35;
+                    const projectileY = this.body.y + Math.sin(radians) * 35;
+                    
+                    new Projectile(
+                        this.scene,
+                        projectileX,
+                        projectileY,
+                        this.angle,
+                        0xff6600,
+                        'enemy'
+                    );
+                }
+            }
+
+            takeDamage(amount) {
+                this.health -= amount;
+            }
+
+            destroy() {
+                this.body.destroy();
+                this.barrel.destroy();
+            }
+        }
+
+        // ==================== PROJECTILE CLASS ====================
+        class Projectile {
+            constructor(scene, x, y, angle, color, owner) {
+                this.scene = scene;
+                this.owner = owner;
+                this.angle = angle;
+
+                this.body = this.scene.add.circle(x, y, 6, color);
+                this.scene.physics.add.existing(this.body);
+
+                const speed = 400;
+                const radians = Phaser.Math.DegToRad(angle);
+                this.body.body.setVelocity(
+                    Math.cos(radians) * speed,
+                    Math.sin(radians) * speed
+                );
+
+                this.lifespan = 5000;
+                this.scene.time.delayedCall(this.lifespan, () => {
+                    if (this.body && this.body.active) {
+                        this.destroy();
+                    }
+                });
+            }
+
+            update() {
+                // Rotate projectile
+                this.body.rotation += 0.1;
+            }
+
+            destroy() {
+                if (this.body) {
+                    this.body.destroy();
+                }
+            }
+        }
+
+        // ==================== POWERUP CLASS ====================
+        class Powerup {
+            constructor(scene, x, y) {
+                this.scene = scene;
+                this.type = Phaser.Math.RND.pick(['health', 'shield', 'speed']);
+                const colors = { health: 0x00ff00, shield: 0x0099ff, speed: 0xff00ff };
+
+                this.body = this.scene.add.star(x, y, 5, 15, 30, colors[this.type]);
+                this.scene.physics.add.existing(this.body);
+                this.body.body.setCollideWorldBounds(true);
+                this.body.body.setBounce(1);
+
+                this.rotation = 0;
+            }
+
+            update() {
+                this.rotation += 0.05;
+                this.body.rotation = this.rotation;
+                this.body.setY(this.body.y + Math.sin(this.rotation) * 1);
+            }
+
+            apply(tank) {
+                if (this.type === 'health') {
+                    tank.heal(50);
+                } else if (this.type === 'shield') {
+                    tank.addShield(30);
+                } else if (this.type === 'speed') {
+                    tank.addSpeedBoost();
+                }
+            }
+
+            destroy() {
+                this.body.destroy();
+            }
+        }
+
+        // ==================== GAME SCENE ====================
+        class GameScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'GameScene' });
+            }
+
+            init() {
+                this.level = 1;
+                this.score = 0;
+                this.kills = 0;
+                this.gameTime = 0;
+                this.gameOver = false;
+            }
+
+            create() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                this.add.rectangle(width / 2, height / 2, width, height, 0x1a2a1a);
+
+                this.createTerrain();
+
+                this.playerTank = new Tank(this, width / 2, height / 2, 0x00ff00, 'player');
+
+                this.enemies = [];
+                this.projectiles = [];
+                this.powerups = [];
+                this.walls = [];
+
+                this.createWalls();
+                this.spawnEnemies(2 + this.level);
+
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.qKey = this.input.keyboard.addKey('Q');
+                this.eKey = this.input.keyboard.addKey('E');
+
+                this.input.keyboard.on('keydown-SPACE', () => this.playerTank.shoot());
+
+                document.getElementById('mode').textContent = 'SINGLE PLAYER';
+
+                this.time.addEvent({
+                    delay: 100,
+                    callback: () => this.updateUI(),
+                    loop: true,
+                });
+
+                this.time.addEvent({
+                    delay: 1000,
+                    callback: () => {
+                        this.gameTime++;
+                        document.getElementById('time').textContent = `Time: ${this.gameTime}s`;
+                    },
+                    loop: true,
+                });
+            }
+
+            createTerrain() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+                const gridSize = 60;
+
+                for (let x = 0; x < width; x += gridSize) {
+                    for (let y = 0; y < height; y += gridSize) {
+                        if ((x / gridSize + y / gridSize) % 2 === 0) {
+                            this.add.rectangle(x + gridSize / 2, y + gridSize / 2, gridSize, gridSize, 0x0d3d0d);
+                        } else {
+                            this.add.rectangle(x + gridSize / 2, y + gridSize / 2, gridSize, gridSize, 0x153d15);
+                        }
+                    }
+                }
+            }
+
+            createWalls() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                // Random obstacles
+                for (let i = 0; i < 5 + this.level * 2; i++) {
+                    const x = Phaser.Math.Between(100, width - 100);
+                    const y = Phaser.Math.Between(100, height - 100);
+                    const wall = this.add.rectangle(x, y, 70, 70, 0x666666);
+                    this.physics.add.existing(wall);
+                    wall.body.setImmovable(true);
+                    this.walls.push(wall);
+
+                    // Add outline
+                    this.add.rectangle(x, y, 70, 70, 0x888888, false).setLineStyle(3, 0x999999);
+                }
+            }
+
+            spawnEnemies(count) {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                for (let i = 0; i < count; i++) {
+                    let x, y, valid = false;
+
+                    while (!valid) {
+                        x = Phaser.Math.Between(100, width - 100);
+                        y = Phaser.Math.Between(100, height - 100);
+                        const distance = Phaser.Math.Distance.Between(x, y, this.playerTank.body.x, this.playerTank.body.y);
+                        valid = distance > 300;
+                    }
+
+                    const enemy = new Enemy(this, x, y, this.playerTank);
+                    this.enemies.push(enemy);
+                }
+            }
+
+            update() {
+                if (this.gameOver) return;
+
+                // Player controls
+                if (this.cursors.left.isDown || this.qKey.isDown) {
+                    this.playerTank.rotate(-4);
+                }
+                if (this.cursors.right.isDown || this.eKey.isDown) {
+                    this.playerTank.rotate(4);
+                }
+                if (this.cursors.up.isDown) {
+                    this.playerTank.moveForward(5);
+                }
+                if (this.cursors.down.isDown) {
+                    this.playerTank.moveBackward(3);
+                }
+
+                this.playerTank.update();
+
+                // Update enemies
+                this.enemies.forEach((enemy, index) => {
+                    enemy.update();
+
+                    // Check collisions with walls
+                    this.walls.forEach((wall) => {
+                        if (Phaser.Geom.Intersects.RectangleToRectangle(
+                            enemy.body.getBounds(),
+                            wall.getBounds()
+                        )) {
+                            enemy.body.body.setVelocity(-enemy.body.body.velocity.x, -enemy.body.body.velocity.y);
+                        }
+                    });
+
+                    // Check collision with player
+                    if (Phaser.Geom.Intersects.RectangleToRectangle(
+                        enemy.body.getBounds(),
+                        this.playerTank.body.getBounds()
+                    )) {
+                        this.playerTank.takeDamage(10);
+                    }
+
+                    if (enemy.health <= 0) {
+                        enemy.destroy();
+                        this.enemies.splice(index, 1);
+                        this.score += 100;
+                        this.kills++;
+
+                        // Spawn powerup
+                        if (Math.random() < 0.4) {
+                            this.powerups.push(new Powerup(this, enemy.x, enemy.y));
+                        }
+                    }
+                });
+
+                // Update projectiles
+                this.projectiles.forEach((projectile, projIndex) => {
+                    projectile.update();
+
+                    // Check wall collisions
+                    let hitWall = false;
+                    this.walls.forEach((wall) => {
+                        if (Phaser.Geom.Intersects.CircleToRectangle(
+                            new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                            wall.getBounds()
+                        )) {
+                            hitWall = true;
+                        }
+                    });
+
+                    // Check enemy collisions
+                    this.enemies.forEach((enemy) => {
+                        if (Phaser.Geom.Intersects.CircleToRectangle(
+                            new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                            enemy.body.getBounds()
+                        ) && projectile.owner === 'player') {
+                            enemy.takeDamage(25);
+                            hitWall = true;
+                        }
+                    });
+
+                    // Check player collision
+                    if (Phaser.Geom.Intersects.CircleToRectangle(
+                        new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                        this.playerTank.body.getBounds()
+                    ) && projectile.owner !== 'player') {
+                        this.playerTank.takeDamage(15);
+                        hitWall = true;
+                    }
+
+                    if (hitWall) {
+                        projectile.destroy();
+                        this.projectiles.splice(projIndex, 1);
+                    }
+
+                    // Out of bounds
+                    if (projectile.body.x < 0 || projectile.body.x > this.cameras.main.width ||
+                        projectile.body.y < 0 || projectile.body.y > this.cameras.main.height) {
+                        projectile.destroy();
+                        this.projectiles.splice(projIndex, 1);
+                    }
+                });
+
+                // Update powerups
+                this.powerups.forEach((powerup, index) => {
+                    powerup.update();
+
+                    if (Phaser.Geom.Intersects.RectangleToRectangle(
+                        new Phaser.Geom.Rectangle(powerup.body.x - 15, powerup.body.y - 15, 30, 30),
+                        this.playerTank.body.getBounds()
+                    )) {
+                        powerup.apply(this.playerTank);
+                        this.score += 50;
+                        powerup.destroy();
+                        this.powerups.splice(index, 1);
+                    }
+                });
+
+                // Check level completion
+                if (this.enemies.length === 0 && this.kills > 0) {
+                    this.nextLevel();
+                }
+
+                // Check game over
+                if (this.playerTank.health <= 0) {
+                    this.gameOver = true;
+                    this.showGameOver();
+                }
+            }
+
+            updateUI() {
+                document.getElementById('level').textContent = this.level;
+                document.getElementById('health').textContent = Math.max(0, Math.round(this.playerTank.health));
+                document.getElementById('score').textContent = this.score;
+                document.getElementById('enemies').textContent = this.enemies.length;
+                document.getElementById('kills').textContent = `Kills: ${this.kills}`;
+            }
+
+            nextLevel() {
+                this.level++;
+                this.scene.restart();
+            }
+
+            showGameOver() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                const overlay = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.9);
+                overlay.setDepth(200);
+
+                this.add.text(width / 2, height / 2 - 100, '💀 GAME OVER 💀', {
+                    font: 'bold 70px Arial',
+                    fill: '#ff0000',
+                    align: 'center',
+                    stroke: '#000000',
+                    strokeThickness: 4,
+                }).setOrigin(0.5).setDepth(201);
+
+                this.add.text(width / 2, height / 2, `LEVEL: ${this.level - 1}\nSCORE: ${this.score}\nKILLS: ${this.kills}\nTIME: ${this.gameTime}s`, {
+                    font: 'bold 40px Arial',
+                    fill: '#ffff00',
+                    align: 'center',
+                }).setOrigin(0.5).setDepth(201);
+
+                const restartBtn = this.add.rectangle(width / 2, height / 2 + 150, 250, 70, 0x0066ff);
+                restartBtn.setInteractive({ useHandCursor: true });
+                restartBtn.setDepth(201);
+
+                this.add.text(width / 2, height / 2 + 150, 'RESTART', {
+                    font: 'bold 35px Arial',
+                    fill: '#ffffff',
+                    align: 'center',
+                }).setOrigin(0.5).setDepth(202);
+
+                restartBtn.on('pointerdown', () => {
+                    this.scene.start('MenuScene');
+                });
+
+                restartBtn.on('pointerover', () => {
+                    restartBtn.setFillStyle(0x0099ff);
+                });
+                restartBtn.on('pointerout', () => {
+                    restartBtn.setFillStyle(0x0066ff);
+                });
+            }
+
+            addProjectile(projectile) {
+                this.projectiles.push(projectile);
+            }
+        }
+
+        // ==================== MULTIPLAYER SCENE ====================
+        class MultiplayerScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MultiplayerScene' });
+            }
+
+            create() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                this.add.rectangle(width / 2, height / 2, width, height, 0x1a1a2a);
+
+                this.createTerrain();
+
+                this.playerTank1 = new Tank(this, width / 3, height / 2, 0x00ff00, 'player1');
+                this.playerTank2 = new Tank(this, (width * 2) / 3, height / 2, 0xff00ff, 'player2');
+
+                this.projectiles = [];
+                this.walls = [];
+                this.createWalls();
+
+                // Input
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.wKey = this.input.keyboard.addKey('W');
+                this.aKey = this.input.keyboard.addKey('A');
+                this.sKey = this.input.keyboard.addKey('S');
+                this.dKey = this.input.keyboard.addKey('D');
+                this.qKey = this.input.keyboard.addKey('Q');
+                this.eKey = this.input.keyboard.addKey('E');
+                this.spaceKey = this.input.keyboard.addKey('SPACE');
+                this.enterKey = this.input.keyboard.addKey('ENTER');
+
+                this.input.keyboard.on('keydown-SPACE', () => this.playerTank1.shoot());
+                this.input.keyboard.on('keydown-ENTER', () => this.playerTank2.shoot());
+
+                this.score1 = 0;
+                this.score2 = 0;
+
+                // Back to menu
+                const backBtn = this.add.rectangle(width - 80, 30, 120, 50, 0x666666);
+                backBtn.setInteractive({ useHandCursor: true });
+                backBtn.setDepth(100);
+                this.add.text(width - 80, 30, 'MENU', {
+                    font: 'bold 20px Arial',
+                    fill: '#ffffff',
+                }).setOrigin(0.5).setDepth(101);
+
+                backBtn.on('pointerdown', () => {
+                    this.scene.start('MenuScene');
+                });
+
+                document.getElementById('mode').textContent = 'MULTIPLAYER - 2 PLAYERS';
+
+                this.time.addEvent({
+                    delay: 100,
+                    callback: () => this.updateUI(),
+                    loop: true,
+                });
+            }
+
+            createTerrain() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+                const gridSize = 60;
+
+                for (let x = 0; x < width; x += gridSize) {
+                    for (let y = 0; y < height; y += gridSize) {
+                        if ((x / gridSize + y / gridSize) % 2 === 0) {
+                            this.add.rectangle(x + gridSize / 2, y + gridSize / 2, gridSize, gridSize, 0x0d0d2d);
+                        } else {
+                            this.add.rectangle(x + gridSize / 2, y + gridSize / 2, gridSize, gridSize, 0x151535);
+                        }
+                    }
+                }
+            }
+
+            createWalls() {
+                const width = this.cameras.main.width;
+                const height = this.cameras.main.height;
+
+                // Center area obstacles
+                for (let i = 0; i < 3; i++) {
+                    const x = width / 2 + Phaser.Math.Between(-150, 150);
+                    const y = height / 2 + Phaser.Math.Between(-100, 100);
+                    const wall = this.add.rectangle(x, y, 70, 70, 0x666666);
+                    this.physics.add.existing(wall);
+                    wall.body.setImmovable(true);
+                    this.walls.push(wall);
+
+                    this.add.rectangle(x, y, 70, 70, 0x888888, false).setLineStyle(3, 0x999999);
+                }
+            }
+
+            update() {
+                // Player 1 (Arrow keys + Q/E)
+                if (this.cursors.left.isDown || this.qKey.isDown) {
+                    this.playerTank1.rotate(-4);
+                }
+                if (this.cursors.right.isDown || this.eKey.isDown) {
+                    this.playerTank1.rotate(4);
+                }
+                if (this.cursors.up.isDown) {
+                    this.playerTank1.moveForward(5);
+                }
+                if (this.cursors.down.isDown) {
+                    this.playerTank1.moveBackward(3);
+                }
+
+                // Player 2 (WASD)
+                if (this.aKey.isDown) {
+                    this.playerTank2.rotate(-4);
+                }
+                if (this.dKey.isDown) {
+                    this.playerTank2.rotate(4);
+                }
+                if (this.wKey.isDown) {
+                    this.playerTank2.moveForward(5);
+                }
+                if (this.sKey.isDown) {
+                    this.playerTank2.moveBackward(3);
+                }
+
+                this.playerTank1.update();
+                this.playerTank2.update();
+
+                // Update projectiles
+                this.projectiles.forEach((projectile, index) => {
+                    projectile.update();
+
+                    // Wall collision
+                    let hitWall = false;
+                    this.walls.forEach((wall) => {
+                        if (Phaser.Geom.Intersects.CircleToRectangle(
+                            new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                            wall.getBounds()
+                        )) {
+                            hitWall = true;
+                        }
+                    });
+
+                    // Player 1 hit by player 2
+                    if (projectile.owner === 'player2' && Phaser.Geom.Intersects.CircleToRectangle(
+                        new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                        this.playerTank1.body.getBounds()
+                    )) {
+                        this.playerTank1.takeDamage(20);
+                        this.score2 += 50;
+                        hitWall = true;
+                    }
+
+                    // Player 2 hit by player 1
+                    if (projectile.owner === 'player1' && Phaser.Geom.Intersects.CircleToRectangle(
+                        new Phaser.Geom.Circle(projectile.body.x, projectile.body.y, 6),
+                        this.playerTank2.body.getBounds()
+                    )) {
+                        this.playerTank2.takeDamage(20);
+                        this.score1 += 50;
+                        hitWall = true;
+                    }
+
+                    if (hitWall || projectile.body.x < 0 || projectile.body.x > this.cameras.main.width ||
+                        projectile.body.y < 0 || projectile.body.y > this.cameras.main.height) {
+                        projectile.destroy();
+                        this.projectiles.splice(index, 1);
+                    }
+                });
+            }
+
+            updateUI() {
+                document.getElementById('health').textContent = `P1: ${Math.max(0, Math.round(this.playerTank1.health))} | P2: ${Math.max(0, Math.round(this.playerTank2.health))}`;
+                document.getElementById('score').textContent = `P1: ${this.score1} | P2: ${this.score2}`;
+                document.getElementById('kills').textContent = `Hits: P1=${this.score1 / 50} | P2=${this.score2 / 50}`;
+            }
+
+            addProjectile(projectile) {
+                this.projectiles.push(projectile);
+            }
+        }
+
+        // Global scene reference for projectiles
+        let currentScene = null;
+
+        // Override Projectile to add to current scene
+        const OriginalProjectile = Projectile;
+        Projectile = class extends OriginalProjectile {
+            constructor(scene, x, y, angle, color, owner) {
+                super(scene, x, y, angle, color, owner);
+                if (scene.addProjectile) {
+                    scene.addProjectile(this);
+                }
+            }
+        };
+    </script>
+</body>
+</html>
